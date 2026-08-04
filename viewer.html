@@ -1,0 +1,2265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GLB 模型动画播放器</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  body {
+    overflow: hidden;
+    background: #1a1a2e;
+    font-family: 'Microsoft YaHei', sans-serif;
+  }
+  #canvas-container {
+    width: 100vw;
+    height: 100vh;
+  }
+  #top-bar {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.8);
+    border-radius: 10px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 10;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #top-bar label {
+    font-size: 13px;
+    color: #aaa;
+    white-space: nowrap;
+  }
+  #model-select {
+    background: #2a2a3a;
+    color: #ddd;
+    border: 1px solid #555;
+    padding: 7px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    min-width: 200px;
+    max-width: 360px;
+  }
+  #drop-zone {
+    border: 2px dashed rgba(255, 255, 255, 0.2);
+    padding: 4px 14px;
+    border-radius: 6px;
+    color: #666;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  #drop-zone:hover,
+  #drop-zone.dragover {
+    border-color: #5b8c5a;
+    color: #aaa;
+    background: rgba(91, 140, 90, 0.1);
+  }
+  #top-bar .sep {
+    width: 1px;
+    height: 24px;
+    background: rgba(255, 255, 255, 0.15);
+  }
+  #panel {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.85);
+    border-radius: 12px;
+    padding: 16px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    z-index: 10;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #ccc;
+    justify-content: center;
+  }
+  #panel label {
+    font-size: 13px;
+    color: #aaa;
+    white-space: nowrap;
+  }
+  #anim-select {
+    background: #2a2a3a;
+    color: #ddd;
+    border: 1px solid #444;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    min-width: 120px;
+  }
+  .btn {
+    background: #3a3a50;
+    color: #ddd;
+    border: 1px solid #555;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: #4a4a65;
+    border-color: #777;
+  }
+  .btn.active {
+    background: #5b8c5a;
+    border-color: #7cb87b;
+  }
+  .btn.danger {
+    background: #6b3030;
+    border-color: #a44;
+  }
+  .btn.danger:hover {
+    background: #8a4040;
+  }
+  .btn.small {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .btn.primary {
+    background: #2d5a2d;
+    border-color: #5b8c5a;
+  }
+  .btn.primary:hover {
+    background: #3d7a3d;
+  }
+  #progress-bar {
+    width: 160px;
+    height: 6px;
+    border-radius: 3px;
+    background: #333;
+    cursor: pointer;
+    position: relative;
+  }
+  #progress-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: #5b8c5a;
+    width: 0%;
+    transition: width 0.05s linear;
+  }
+  #speed-display {
+    font-size: 13px;
+    min-width: 48px;
+    text-align: center;
+  }
+  #bg-color {
+    width: 28px;
+    height: 28px;
+    border: 2px solid #555;
+    border-radius: 4px;
+    cursor: pointer;
+    background: transparent;
+    padding: 0;
+    vertical-align: middle;
+  }
+  #bg-color::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  #bg-color::-webkit-color-swatch {
+    border: none;
+    border-radius: 2px;
+  }
+  .btn.export {
+    background: #4a5568;
+    border-color: #7c8ca0;
+  }
+  #preview-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    z-index: 999;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    gap: 16px;
+  }
+  #preview-overlay.show {
+    display: flex;
+  }
+  #preview-img {
+    max-width: 85vw;
+    max-height: 70vh;
+    border-radius: 8px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
+    image-rendering: auto;
+  }
+  #preview-info {
+    color: #ccc;
+    font-size: 14px;
+  }
+  #mini-view {
+    position: fixed;
+    bottom: 10px;
+    right: 10px;
+    width: 200px;
+    height: 150px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 8px;
+    overflow: hidden;
+    z-index: 11;
+    cursor: pointer;
+    transition: width 0.2s, height 0.2s;
+  }
+  #mini-view.large {
+    width: 320px;
+    height: 240px;
+  }
+  #mini-view canvas {
+    width: 100%;
+    height: 100%;
+  }
+  #preview-btns {
+    display: flex;
+    gap: 12px;
+  }
+  #preview-btns .btn {
+    min-width: 100px;
+    text-align: center;
+  }
+  #preview-btns .btn.download {
+    background: #5b8c5a;
+    border-color: #7cb87b;
+  }
+  #info-text {
+    position: fixed;
+    bottom: 110px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #aaa;
+    font-size: 14px;
+    z-index: 10;
+    pointer-events: none;
+    text-shadow: 0 0 8px rgba(0, 0, 0, 0.7);
+  }
+  #hint {
+    position: fixed;
+    top: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #555;
+    font-size: 12px;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 2s;
+  }
+  #anim-library-sidebar {
+    position: fixed;
+    top: 0;
+    right: -360px;
+    width: 340px;
+    height: 100vh;
+    background: rgba(10, 10, 20, 0.92);
+    backdrop-filter: blur(12px);
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    z-index: 50;
+    transition: right 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    color: #ccc;
+    font-size: 13px;
+  }
+  #anim-library-sidebar.open {
+    right: 0;
+  }
+  #anim-library-sidebar .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 15px;
+    font-weight: bold;
+    color: #eee;
+  }
+  #anim-library-sidebar .sidebar-header .close-btn {
+    background: none;
+    border: none;
+    color: #888;
+    font-size: 20px;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+  #anim-library-sidebar .sidebar-header .close-btn:hover {
+    color: #fff;
+  }
+  #anim-library-sidebar .sidebar-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 12px;
+  }
+  .lib-category {
+    margin-bottom: 4px;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .lib-category-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    border-radius: 6px;
+    transition: background 0.15s;
+    font-size: 14px;
+  }
+  .lib-category-header:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .lib-category-header .arrow {
+    transition: transform 0.2s;
+    font-size: 11px;
+    color: #888;
+  }
+  .lib-category-header .arrow.open {
+    transform: rotate(90deg);
+  }
+  .lib-category-header .icon {
+    font-size: 16px;
+  }
+  .lib-category-header .cat-label {
+    flex: 1;
+  }
+  .lib-category-header .load-status {
+    font-size: 11px;
+    color: #888;
+  }
+  .anim-list {
+    display: none;
+    padding: 4px 0 4px 28px;
+  }
+  .anim-list.open {
+    display: block;
+  }
+  .lib-anim-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border-radius: 4px;
+    transition: background 0.1s;
+  }
+  .lib-anim-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .lib-anim-item .anim-name {
+    font-size: 12px;
+    color: #bbb;
+  }
+  .lib-anim-item .btn-play-anim {
+    background: #2d5a2d;
+    color: #ddd;
+    border: 1px solid #5b8c5a;
+    padding: 2px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    transition: all 0.15s;
+  }
+  .lib-anim-item .btn-play-anim:hover {
+    background: #3d7a3d;
+    color: #fff;
+  }
+  .lib-error {
+    color: #f88;
+    font-size: 12px;
+    padding: 8px;
+    text-align: center;
+  }
+  #bone-panel {
+    position: fixed;
+    top: 70px;
+    left: 12px;
+    width: 280px;
+    max-height: 80vh;
+    background: rgba(10, 10, 20, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    z-index: 20;
+    display: none;
+    flex-direction: column;
+    color: #ccc;
+    font-size: 12px;
+  }
+  #bone-panel.visible {
+    display: flex;
+  }
+  #bone-panel .bone-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 13px;
+    font-weight: bold;
+    color: #ddd;
+  }
+  #bone-panel .bone-panel-header .close-btn {
+    background: none;
+    border: none;
+    color: #888;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #bone-panel .bone-panel-body {
+    flex: 0 0 auto;
+    overflow-y: auto;
+    padding: 4px 0;
+    max-height: 200px;
+  }
+  .bone-tree-item {
+    display: flex;
+    align-items: center;
+    padding: 3px 12px;
+    cursor: pointer;
+    transition: background 0.1s;
+    gap: 4px;
+  }
+  .bone-tree-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .bone-tree-item.selected {
+    background: rgba(91, 140, 90, 0.25);
+    color: #8f8;
+  }
+  .bone-tree-item .bone-toggle {
+    font-size: 10px;
+    width: 14px;
+    text-align: center;
+    color: #888;
+    cursor: pointer;
+    user-select: none;
+  }
+  .bone-tree-item .bone-name {
+    font-size: 12px;
+  }
+  .bone-tree-item .bone-depth {
+    display: inline-block;
+  }
+  #bone-info {
+    padding: 6px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+    color: #999;
+    flex-shrink: 0;
+  }
+  #bone-info .info-row {
+    margin: 1px 0;
+  }
+  #bone-adjust {
+    padding: 6px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+    display: none;
+    overflow-y: auto;
+    flex: 1;
+    max-height: 320px;
+  }
+  #bone-adjust .adj-section {
+    margin-bottom: 6px;
+  }
+  #bone-adjust .adj-title {
+    color: #888;
+    font-size: 10px;
+    letter-spacing: 1px;
+    margin-bottom: 2px;
+  }
+  #bone-adjust .adj-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+  #bone-adjust .adj-slider-row .axis-label {
+    width: 14px;
+    color: #aaa;
+    font-size: 11px;
+    font-weight: bold;
+    text-align: center;
+  }
+  #bone-adjust .adj-slider-row input[type=range] {
+    flex: 1;
+    height: 4px;
+    -webkit-appearance: none;
+    background: #333;
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  #bone-adjust .adj-slider-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #5b8c5a;
+    cursor: pointer;
+    border: none;
+  }
+  #bone-adjust .adj-slider-row .val {
+    width: 40px;
+    text-align: right;
+    font-size: 10px;
+    color: #ccc;
+    font-family: monospace;
+  }
+  #bone-adjust .btn-row {
+    display: flex;
+    gap: 4px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  #bone-adjust .btn-row button {
+    flex: 1;
+    padding: 5px 0;
+    background: #2a2a3a;
+    color: #ccc;
+    border: 1px solid #444;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    transition: all 0.1s;
+    min-width: 50px;
+  }
+  #bone-adjust .btn-row button:hover {
+    background: #4a4a65;
+    color: #fff;
+  }
+  #bone-adjust .btn-row button.reset {
+    background: #3a3030;
+    border-color: #644;
+    color: #f88;
+  }
+  #bone-adjust .btn-row button.reset:hover {
+    background: #5a4040;
+  }
+  #bone-adjust .btn-row button.fit-btn {
+    background: #2d4a2d;
+    border-color: #5b8c5a;
+    color: #afa;
+  }
+  #bone-adjust .btn-row button.fit-btn:hover {
+    background: #3d6a3d;
+  }
+  #notification {
+    position: fixed;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.85);
+    color: #ddd;
+    padding: 8px 20px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    z-index: 100;
+    font-size: 13px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    backdrop-filter: blur(8px);
+  }
+  #notification.show {
+    opacity: 1;
+  }
+  #notification.warn {
+    border-color: #aa8844;
+    color: #fda;
+  }
+  #notification.error {
+    border-color: #a44;
+    color: #f88;
+  }
+  #rig-select {
+    background: #2a2a3a;
+    color: #ddd;
+    border: 1px solid #444;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    min-width: 90px;
+  }
+  @media (max-width: 768px) {
+    #panel {
+      gap: 8px;
+      padding: 12px;
+    }
+    .btn {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    #progress-bar {
+      width: 100px;
+    }
+    #anim-select {
+      min-width: 80px;
+    }
+    #model-select {
+      min-width: 140px;
+      max-width: 200px;
+    }
+    #anim-library-sidebar {
+      width: 280px;
+      right: -300px;
+    }
+    #bone-panel {
+      width: 220px;
+      max-height: 70vh;
+    }
+  }
+</style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="top-bar">
+        <label>模型</label>
+        <select id="model-select"><option value="">--</option></select>
+        <div id="drop-zone">拖拽 GLB 到此处</div>
+        <span class="sep"></span>
+        <button class="btn" id="btn-import-anim" title="从 GLB 文件导入动画">导入动画</button>
+        <button class="btn" id="btn-anim-library" title="打开动画库">动画库</button>
+        <span class="sep"></span>
+        <label style="font-size:12px;">骨骼</label>
+        <select id="rig-select">
+            <option value="">-- 无 --</option>
+            <option value="human">Human</option>
+            <option value="fox">Fox</option>
+            <option value="bird">Bird</option>
+            <option value="dragon">Dragon</option>
+            <option value="kaiju">Kaiju</option>
+            <option value="spider">Spider</option>
+            <option value="snake">Snake</option>
+            <option value="shark">Fish/Shark</option>
+        </select>
+        <span class="sep"></span>
+        <label>背景</label>
+        <input type="color" id="bg-color" value="#888888" title="纯色背景">
+        <button class="btn active" id="btn-bg-scene" title="切换纯色/场景背景">纯色</button>
+        <button class="btn export" id="btn-export" title="导出当前动画为序列帧">导出序列帧</button>
+    </div>
+
+    <div id="hint">左键环绕 | 右键+WASD飞行 | 右键+鼠标自由旋转 | 滚轮缩放 | 中键平移 | Shift加速 | 空格播放</div>
+    <div id="info-text">加载中...</div>
+    <div id="notification"></div>
+
+    <div id="anim-library-sidebar">
+        <div class="sidebar-header">
+            <span>Animation Library</span>
+            <button class="close-btn" id="lib-close">&times;</button>
+        </div>
+        <div class="sidebar-body" id="lib-body"></div>
+    </div>
+
+    <div id="bone-panel">
+        <div class="bone-panel-header">
+            <span id="bone-panel-title">骨骼</span>
+            <button class="close-btn" id="bone-panel-close">&times;</button>
+        </div>
+        <div class="bone-panel-body" id="bone-tree-container"></div>
+        <div id="bone-info">点击骨骼节点查看信息</div>
+        <div id="bone-adjust">
+            <div class="adj-section" id="adj-global-section">
+                <div class="adj-title">🔧 整体缩放 (蒙皮前可用)</div>
+                <div class="adj-slider-row">
+                    <span class="axis-label" style="font-size:10px;">全</span>
+                    <input type="range" id="adj-global-scale" min="0.05" max="5" step="0.01" value="1">
+                    <span class="val" id="val-global-scale">1.00</span>
+                </div>
+                <div class="btn-row" style="margin-bottom:4px;">
+                    <button id="btn-fit-model" class="fit-btn" title="自动缩放骨骼以适配模型">自动适配模型</button>
+                </div>
+            </div>
+            <div class="adj-section">
+                <div class="adj-title">位置</div>
+                <div class="adj-slider-row"><span class="axis-label">X</span><input type="range" id="adj-pos-x" min="-5" max="5" step="0.01" value="0"><span class="val"
+                        id="val-pos-x">0.00</span></div>
+                <div class="adj-slider-row"><span class="axis-label">Y</span><input type="range" id="adj-pos-y" min="-5" max="5" step="0.01" value="0"><span class="val"
+                        id="val-pos-y">0.00</span></div>
+                <div class="adj-slider-row"><span class="axis-label">Z</span><input type="range" id="adj-pos-z" min="-5" max="5" step="0.01" value="0"><span class="val"
+                        id="val-pos-z">0.00</span></div>
+            </div>
+            <div class="adj-section">
+                <div class="adj-title">旋转</div>
+                <div class="adj-slider-row"><span class="axis-label">X</span><input type="range" id="adj-rot-x" min="-180" max="180" step="0.5" value="0"><span class="val"
+                        id="val-rot-x">0°</span></div>
+                <div class="adj-slider-row"><span class="axis-label">Y</span><input type="range" id="adj-rot-y" min="-180" max="180" step="0.5" value="0"><span class="val"
+                        id="val-rot-y">0°</span></div>
+                <div class="adj-slider-row"><span class="axis-label">Z</span><input type="range" id="adj-rot-z" min="-180" max="180" step="0.5" value="0"><span class="val"
+                        id="val-rot-z">0°</span></div>
+            </div>
+            <div class="adj-section">
+                <div class="adj-title">缩放 (单骨骼)</div>
+                <div class="adj-slider-row"><span class="axis-label">X</span><input type="range" id="adj-scl-x" min="0.1" max="5" step="0.02" value="1"><span class="val"
+                        id="val-scl-x">1.00</span></div>
+                <div class="adj-slider-row"><span class="axis-label">Y</span><input type="range" id="adj-scl-y" min="0.1" max="5" step="0.02" value="1"><span class="val"
+                        id="val-scl-y">1.00</span></div>
+                <div class="adj-slider-row"><span class="axis-label">Z</span><input type="range" id="adj-scl-z" min="0.1" max="5" step="0.02" value="1"><span class="val"
+                        id="val-scl-z">1.00</span></div>
+                <div class="adj-slider-row"><span class="axis-label" style="font-size:10px;">全</span><input type="range" id="adj-scl-all" min="0.1" max="5" step="0.02" value="1"
+                        style="background:#3a5030;"><span class="val" id="val-scl-all">1.00</span></div>
+            </div>
+            <div class="btn-row">
+                <button id="btn-reset-bone" class="reset">重置选中骨骼</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="preview-overlay">
+        <img id="preview-img" src="" alt="序列帧预览">
+        <div id="preview-info"></div>
+        <div id="preview-btns">
+            <button class="btn download" id="btn-preview-save">下载保存</button>
+            <button class="btn" id="btn-preview-cancel">取消</button>
+        </div>
+    </div>
+
+    <div id="panel">
+        <label>动画</label>
+        <select id="anim-select"><option value="">--</option></select>
+        <button class="btn" id="btn-prev" title="上一个动画">⏮</button>
+        <button class="btn" id="btn-play" title="播放/暂停">▶</button>
+        <button class="btn" id="btn-next" title="下一个动画">⏭</button>
+        <div id="progress-bar" title="拖动调整进度"><div id="progress-fill"></div></div>
+        <button class="btn" id="btn-speed-down" title="减速">−</button>
+        <span id="speed-display">1.0x</span>
+        <button class="btn" id="btn-speed-up" title="加速">+</button>
+        <button class="btn" id="btn-reset-view" title="重置视角">🔄</button>
+        <button class="btn" id="btn-center" title="模型居中">⊙</button>
+        <button class="btn" id="btn-show-skeleton" title="显示/隐藏骨骼">显示骨骼</button>
+        <button class="btn dir-btn" data-dir="0">前</button>
+        <button class="btn dir-btn" data-dir="1">↗</button>
+        <button class="btn dir-btn" data-dir="2">右</button>
+        <button class="btn dir-btn" data-dir="3">↘</button>
+        <button class="btn dir-btn" data-dir="4">后</button>
+        <button class="btn dir-btn" data-dir="5">↙</button>
+        <button class="btn dir-btn" data-dir="6">左</button>
+        <button class="btn dir-btn" data-dir="7">↖</button>
+        <button class="btn" id="btn-cam-up">▲</button>
+        <button class="btn" id="btn-cam-down">▼</button>
+        <button class="btn" id="btn-auto-rotate">🎠</button>
+    </div>
+
+    <div id="mini-view" title="小窗预览"><canvas id="mini-canvas"></canvas></div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { TransformControls } from 'three/addons/controls/TransformControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+        const container = document.getElementById('canvas-container');
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        container.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a2e);
+        scene.fog = new THREE.Fog(0x1a1a2e, 5, 60);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.position.set(3, 2, 5);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.target.set(0, 1, 0);
+        controls.minDistance = 0.5;
+        controls.maxDistance = 30;
+        controls.maxPolarAngle = Math.PI * 0.85;
+        controls.autoRotate = false;
+        controls.autoRotateSpeed = 1.5;
+        controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: null };
+        controls.update();
+
+        const transformControls = new TransformControls(camera, renderer.domElement);
+        transformControls.setSize(0.5);
+        scene.add(transformControls);
+        let transformTarget = null;
+        transformControls.addEventListener('dragging-changed', (event) => { controls.enabled = !event.value; });
+        transformControls.addEventListener('objectChange', () => {
+            bonesManuallyAdjusted = true;
+            if (isPlaying) pauseAnim();
+            if (activeSkeleton) activeSkeleton.update();
+            updateBoneJointSpheres();
+            if (selectedBone) {
+                updateBoneInfoDisplay(selectedBone);
+                loadSlidersFromBone(selectedBone);
+            }
+        });
+
+        const miniCanvas = document.getElementById('mini-canvas');
+        const miniRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, canvas: miniCanvas });
+        miniRenderer.setPixelRatio(1);
+        miniRenderer.setSize(200, 150);
+        const miniCamera = new THREE.PerspectiveCamera(45, 200 / 150, 0.1, 100);
+        miniCamera.position.set(0, 1, 5);
+        miniCamera.lookAt(0, 1, 0);
+        document.getElementById('mini-view').addEventListener('click', () => {
+            const el = document.getElementById('mini-view');
+            el.classList.toggle('large');
+            const w = el.classList.contains('large') ? 320 : 200;
+            const h = el.classList.contains('large') ? 240 : 150;
+            miniRenderer.setSize(w, h);
+            miniCamera.aspect = w / h;
+            miniCamera.updateProjectionMatrix();
+        });
+
+        const ambient = new THREE.AmbientLight(0x8899bb, 1.2);
+        scene.add(ambient);
+        const hemi = new THREE.HemisphereLight(0xddeeff, 0x3a3a50, 0.8);
+        scene.add(hemi);
+        const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
+        keyLight.position.set(5, 10, 5);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 2048;
+        keyLight.shadow.mapSize.height = 2048;
+        keyLight.shadow.camera.near = 0.1;
+        keyLight.shadow.camera.far = 60;
+        keyLight.shadow.camera.left = -10;
+        keyLight.shadow.camera.right = 10;
+        keyLight.shadow.camera.top = 10;
+        keyLight.shadow.camera.bottom = -10;
+        keyLight.shadow.bias = -0.0001;
+        keyLight.shadow.normalBias = 0.02;
+        scene.add(keyLight);
+        const fillLight = new THREE.DirectionalLight(0x8899ff, 0.6);
+        fillLight.position.set(-3, 2, -3);
+        scene.add(fillLight);
+        const rimLight = new THREE.DirectionalLight(0xff9966, 0.5);
+        rimLight.position.set(0, 1, -4);
+        scene.add(rimLight);
+
+        const groundGeo = new THREE.PlaneGeometry(30, 30);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2a2a38, roughness: 0.7, metalness: 0.1 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.01;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        const grid = new THREE.PolarGridHelper(12, 48, 24, 128, 0x444466, 0x333350);
+        scene.add(grid);
+
+        let mixer = null;
+        let animations = [];
+        let currentAction = null;
+        let currentAnimIndex = -1;
+        let isPlaying = false;
+        let playbackSpeed = 1.0;
+        let modelRoot = null;
+        let isExporting = false;
+        let userHeight = null;
+
+        let skeletonHelper = null;
+        let skeletonVisible = false;
+        let boneMarker = null;
+        let selectedBone = null;
+        let boneJointsGroup = null;
+
+        let rigScene = null;
+        let rigBones = [];
+        let rigBoneNames = [];
+        let isRigMode = false;
+        let bonesManuallyAdjusted = false;
+        let activeSkeleton = null;
+        let globalRigScale = 1.0;
+
+        const modelSelect = document.getElementById('model-select');
+        const animSelect = document.getElementById('anim-select');
+        const btnPlay = document.getElementById('btn-play');
+        const btnPrev = document.getElementById('btn-prev');
+        const btnNext = document.getElementById('btn-next');
+        const progressBar = document.getElementById('progress-bar');
+        const progressFill = document.getElementById('progress-fill');
+        const speedDisplay = document.getElementById('speed-display');
+        const btnSpeedDown = document.getElementById('btn-speed-down');
+        const btnSpeedUp = document.getElementById('btn-speed-up');
+        const infoText = document.getElementById('info-text');
+        const hintEl = document.getElementById('hint');
+        const dropZone = document.getElementById('drop-zone');
+        const bgColorInput = document.getElementById('bg-color');
+        const btnBgScene = document.getElementById('btn-bg-scene');
+        const btnExport = document.getElementById('btn-export');
+        const previewOverlay = document.getElementById('preview-overlay');
+        const previewImg = document.getElementById('preview-img');
+        const previewInfo = document.getElementById('preview-info');
+        const btnPreviewSave = document.getElementById('btn-preview-save');
+        const btnPreviewCancel = document.getElementById('btn-preview-cancel');
+        const btnAutoRotate = document.getElementById('btn-auto-rotate');
+        const btnShowSkeleton = document.getElementById('btn-show-skeleton');
+        const btnImportAnim = document.getElementById('btn-import-anim');
+        const btnAnimLibrary = document.getElementById('btn-anim-library');
+        const animLibrarySidebar = document.getElementById('anim-library-sidebar');
+        const libBody = document.getElementById('lib-body');
+        const libClose = document.getElementById('lib-close');
+        const bonePanel = document.getElementById('bone-panel');
+        const boneTreeContainer = document.getElementById('bone-tree-container');
+        const boneInfo = document.getElementById('bone-info');
+        const bonePanelClose = document.getElementById('bone-panel-close');
+        const rigSelect = document.getElementById('rig-select');
+        const notificationEl = document.getElementById('notification');
+        const adjGlobalScale = document.getElementById('adj-global-scale');
+        const valGlobalScale = document.getElementById('val-global-scale');
+        const btnFitModel = document.getElementById('btn-fit-model');
+
+        const MODEL_FILES = [];
+        async function scanGlbFiles() {
+            try {
+                const resp = await fetch('/');
+                const html = await resp.text();
+                const matches = html.matchAll(/href="([^"]+\.(?:glb|gltf))"/gi);
+                const files = [];
+                for (const m of matches) {
+                    const name = decodeURIComponent(m[1]);
+                    if (!files.includes(name)) files.push(name);
+                }
+                return files;
+            } catch (e) {
+                console.warn('目录扫描失败，使用默认列表', e);
+                return ['exported-model.glb', 'exported-model (1).glb', 'exported-model (2).glb', 'exported-model (3).glb',
+                    'exported-model (4).glb'
+                ];
+            }
+        }
+
+        async function initModelSelect() {
+            const files = await scanGlbFiles();
+            MODEL_FILES.length = 0;
+            MODEL_FILES.push(...files);
+            modelSelect.innerHTML = '';
+            MODEL_FILES.forEach((f) => {
+                const opt = document.createElement('option');
+                opt.value = f;
+                opt.textContent = f;
+                modelSelect.appendChild(opt);
+            });
+            if (MODEL_FILES.length > 0) modelSelect.value = MODEL_FILES[0];
+            else modelSelect.innerHTML = '<option value="">未找到 GLB 文件</option>';
+        }
+
+        let notifTimeout = null;
+
+        function showNotification(msg, type = 'info', duration = 3000) {
+            notificationEl.textContent = msg;
+            notificationEl.className = 'show ' + type;
+            clearTimeout(notifTimeout);
+            notifTimeout = setTimeout(() => { notificationEl.classList.remove('show'); }, duration);
+        }
+
+        function clearModel() {
+            if (mixer) { mixer.stopAllAction();
+                mixer = null; }
+            if (currentAction) { currentAction = null; }
+            animations = [];
+            currentAnimIndex = -1;
+            isPlaying = false;
+            updatePlayButton();
+            animSelect.innerHTML = '<option value="">--</option>';
+            progressFill.style.width = '0%';
+            removeSkeleton();
+            if (modelRoot) { scene.remove(modelRoot);
+                disposeModel(modelRoot);
+                modelRoot = null; }
+            if (transformControls.object) { transformControls.detach(); }
+            clearRig();
+        }
+
+        function disposeModel(node) {
+            node.traverse((child) => {
+                if (child.isMesh) {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) {
+                        if (Array.isArray(child.material)) child.material.forEach(m => disposeMaterial(m));
+                        else disposeMaterial(child.material);
+                    }
+                }
+            });
+        }
+
+        function disposeMaterial(mat) {
+            for (const key of Object.keys(mat)) { const v = mat[key]; if (v && v.isTexture) v.dispose(); }
+            mat.dispose();
+        }
+
+        const loader = new GLTFLoader();
+        const dracoLoader = new DRACOLoader();
+        dracoLoader.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
+        loader.setDRACOLoader(dracoLoader);
+
+        function loadModel(filename) {
+            clearModel();
+            infoText.textContent = '加载中...';
+            infoText.style.color = '#aaa';
+            loader.load(filename, (gltf) => onModelLoaded(gltf, filename), (progress) => {
+                const pct = Math.round((progress.loaded / progress.total) * 100);
+                infoText.textContent = `加载中... ${pct}%`;
+            }, (error) => {
+                console.error('加载失败:', error);
+                infoText.textContent = '加载失败: ' + filename;
+                infoText.style.color = '#f66';
+            });
+        }
+
+        function onModelLoaded(gltf, filename) {
+            modelRoot = gltf.scene;
+            const box = new THREE.Box3().setFromObject(modelRoot);
+            const center = new THREE.Vector3();
+            const size = new THREE.Vector3();
+            box.getCenter(center);
+            box.getSize(size);
+            modelRoot.position.set(-center.x, -box.min.y, -center.z);
+            modelRoot.traverse((child) => { if (child.isMesh) { child.castShadow = true;
+                    child.receiveShadow = true; } });
+            scene.add(modelRoot);
+            animations = gltf.animations || [];
+            if (animations.length > 0) { mixer = new THREE.AnimationMixer(modelRoot);
+                updateAnimList();
+                switchAnimation(0);
+                infoText.textContent = `${filename} | ${animations.length} 个动画`; } else { infoText.textContent =
+                    `${filename} (没有动画)`; }
+            const dist = Math.max(size.x, size.y, size.z) * 1.8;
+            const target = new THREE.Vector3(0, center.y - box.min.y, 0);
+            controls.target.copy(target);
+            camera.position.set(dist * 0.7, target.y + dist * 0.5, dist);
+            userHeight = null;
+            controls.update();
+            modelSelect.value = filename;
+            if (skeletonVisible) attachSkeleton();
+        }
+
+        function updateAnimList() {
+            animSelect.innerHTML = '';
+            animations.forEach((clip, i) => {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.textContent = clip.name || `动画 ${i + 1}`;
+                animSelect.appendChild(opt);
+            });
+            if (animations.length > 0) { animSelect.value = 0;
+                switchAnimation(0); }
+        }
+
+        function switchAnimation(index) {
+            if (index < 0 || index >= animations.length) return;
+            if (currentAction) { currentAction.stop();
+                currentAction = null; }
+            currentAnimIndex = index;
+            const clip = animations[index];
+            currentAction = mixer.clipAction(clip);
+            currentAction.reset();
+            currentAction.play();
+            currentAction.timeScale = playbackSpeed;
+            mixer.setTime(0);
+            isPlaying = true;
+            updatePlayButton();
+            animSelect.value = index;
+        }
+
+        function playAnim() { if (!currentAction) return;
+            currentAction.paused = false;
+            isPlaying = true;
+            updatePlayButton(); }
+
+        function pauseAnim() { if (!currentAction) return;
+            currentAction.paused = true;
+            isPlaying = false;
+            updatePlayButton(); }
+
+        function togglePlay() { if (!mixer || animations.length === 0) return; if (isPlaying) pauseAnim();
+            else playAnim(); }
+
+        function updatePlayButton() { btnPlay.textContent = isPlaying ? '⏸' : '▶';
+            btnPlay.classList.toggle('active', isPlaying); }
+
+        function nextAnim() { if (animations.length === 0) return;
+            const next = (currentAnimIndex + 1) % animations.length;
+            switchAnimation(next); }
+
+        function prevAnim() { if (animations.length === 0) return;
+            const prev = (currentAnimIndex - 1 + animations.length) % animations.length;
+            switchAnimation(prev); }
+
+        function setSpeed(speed) { playbackSpeed = Math.max(0.1, Math.min(3, speed));
+            speedDisplay.textContent = playbackSpeed.toFixed(1) + 'x'; if (currentAction) currentAction.timeScale =
+                playbackSpeed; }
+
+        let isDragging = false;
+        progressBar.addEventListener('pointerdown', (e) => { isDragging = true;
+            progressBar.setPointerCapture(e.pointerId);
+            seekFromEvent(e); });
+        progressBar.addEventListener('pointermove', (e) => { if (isDragging) seekFromEvent(e); });
+        progressBar.addEventListener('pointerup', () => { isDragging = false; });
+        progressBar.addEventListener('pointercancel', () => { isDragging = false; });
+        progressBar.addEventListener('click', (e) => { seekFromEvent(e); });
+
+        function seekFromEvent(e) {
+            if (!currentAction || !mixer) return;
+            const rect = progressBar.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            mixer.setTime(ratio * currentAction.getClip().duration);
+        }
+
+        btnPlay.addEventListener('click', togglePlay);
+        btnPrev.addEventListener('click', prevAnim);
+        btnNext.addEventListener('click', nextAnim);
+        btnSpeedDown.addEventListener('click', () => setSpeed(playbackSpeed - 0.1));
+        btnSpeedUp.addEventListener('click', () => setSpeed(playbackSpeed + 0.1));
+        const CAM_STEP = 0.3;
+        document.getElementById('btn-cam-up').addEventListener('click', () => { camera.position.y += CAM_STEP;
+            controls.target.y += CAM_STEP;
+            userHeight = camera.position.y;
+            controls.update(); });
+        document.getElementById('btn-cam-down').addEventListener('click', () => { camera.position.y -= CAM_STEP;
+            controls.target.y -= CAM_STEP;
+            userHeight = camera.position.y;
+            controls.update(); });
+        btnAutoRotate.addEventListener('click', () => { controls.autoRotate = !controls.autoRotate;
+            btnAutoRotate.classList.toggle('active', controls.autoRotate); });
+        document.getElementById('btn-reset-view').addEventListener('click', resetView);
+        document.getElementById('btn-center').addEventListener('click', () => {
+            if (!modelRoot) return;
+            const box = new THREE.Box3().setFromObject(modelRoot);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            const offset = center.clone().sub(controls.target);
+            controls.target.copy(center);
+            camera.position.add(offset);
+            userHeight = camera.position.y;
+            controls.update();
+        });
+
+        const DIR_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
+
+        function orbitToDirection(dirIndex, animate = true) {
+            if (!modelRoot) return;
+            const box = new THREE.Box3().setFromObject(modelRoot);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const dx = camera.position.x - center.x;
+            const dz = camera.position.z - center.z;
+            const currentHDist = Math.sqrt(dx * dx + dz * dz) || Math.max(size.x, size.y, size.z) * 1.8;
+            const cameraY = (userHeight != null) ? userHeight : camera.position.y;
+            const targetYOffset = controls.target.y - camera.position.y;
+            const angle = THREE.MathUtils.degToRad(DIR_ANGLES[dirIndex] + 90);
+            const targetX = center.x + Math.cos(angle) * currentHDist;
+            const targetZ = center.z + Math.sin(angle) * currentHDist;
+            const endCam = new THREE.Vector3(targetX, cameraY, targetZ);
+            const endTarget = new THREE.Vector3(center.x, cameraY + targetYOffset, center.z);
+            if (animate) {
+                const startTarget = controls.target.clone();
+                const startCam = camera.position.clone();
+                const startTime = performance.now();
+                const duration = 500;
+
+                function animStep(now) {
+                    const elapsed = now - startTime;
+                    const t = Math.min(1, elapsed / duration);
+                    const ease = 1 - Math.pow(1 - t, 3);
+                    camera.position.lerpVectors(startCam, endCam, ease);
+                    controls.target.lerpVectors(startTarget, endTarget, ease);
+                    if (t < 1) requestAnimationFrame(animStep);
+                }
+                requestAnimationFrame(animStep);
+            } else { camera.position.copy(endCam);
+                controls.target.copy(endTarget); }
+            controls.enableDamping = false;
+            controls.update();
+            controls.enableDamping = true;
+            document.querySelectorAll('.dir-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector(`.dir-btn[data-dir="${dirIndex}"]`)?.classList.add('active');
+        }
+        document.querySelectorAll('.dir-btn').forEach(btn => { btn.addEventListener('click', () => { const dir = parseInt(btn
+                .dataset.dir);
+            orbitToDirection(dir); }); });
+
+        function resetView() {
+            if (!modelRoot) return;
+            const box = new THREE.Box3().setFromObject(modelRoot);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const dist = Math.max(size.x, size.y, size.z) * 1.8;
+            controls.target.copy(center);
+            camera.position.set(center.x + dist * 0.7, center.y + dist * 0.5, center.z + dist);
+            userHeight = null;
+            controls.update();
+        }
+        animSelect.addEventListener('change', () => { const idx = parseInt(animSelect.value); if (!isNaN(idx) && idx !==
+                currentAnimIndex) switchAnimation(idx); });
+        modelSelect.addEventListener('change', () => { const file = modelSelect.value; if (file) loadModel(file); });
+
+        window.addEventListener('keydown', (e) => {
+            switch (e.key.toLowerCase()) {
+                case ' ':
+                    e.preventDefault();
+                    togglePlay();
+                    break;
+                case 'arrowleft':
+                    prevAnim();
+                    break;
+                case 'arrowright':
+                    nextAnim();
+                    break;
+                case 'arrowup':
+                    setSpeed(playbackSpeed + 0.1);
+                    break;
+                case 'arrowdown':
+                    setSpeed(playbackSpeed - 0.1);
+                    break;
+                case 'r':
+                    if (!e.ctrlKey && !e.metaKey) resetView();
+                    break;
+                case 't':
+                    if (!modelRoot) break;
+                    const box2 = new THREE.Box3().setFromObject(modelRoot);
+                    const c2 = new THREE.Vector3();
+                    box2.getCenter(c2);
+                    const s2 = new THREE.Vector3();
+                    box2.getSize(s2);
+                    controls.target.copy(c2);
+                    camera.position.set(c2.x, c2.y + Math.max(s2.x, s2.y, s2.z) * 2, c2.z + 0.01);
+                    controls.update();
+                    break;
+                case '1':
+                    orbitToDirection(0);
+                    break;
+                case '2':
+                    orbitToDirection(1);
+                    break;
+                case '3':
+                    orbitToDirection(2);
+                    break;
+                case '4':
+                    orbitToDirection(3);
+                    break;
+                case '5':
+                    orbitToDirection(4);
+                    break;
+                case '6':
+                    orbitToDirection(5);
+                    break;
+                case '7':
+                    orbitToDirection(6);
+                    break;
+                case '8':
+                    orbitToDirection(7);
+                    break;
+                case '0':
+                    setSpeed(1.0);
+                    break;
+            }
+        });
+
+        const keys = { w: false, a: false, s: false, d: false, q: false, e: false, shift: false };
+        const MOVE_SPEED = 5;
+        let rightMouseDown = false;
+        let prevMouse = { x: 0, y: 0 };
+        let flyYaw = 0;
+        let flyPitch = 0;
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (k in keys && !e.ctrlKey && !e.metaKey && document.activeElement === document.body) { keys[k] =
+                true;
+                e.preventDefault(); }
+            if (e.key === 'Shift') keys.shift = true;
+        });
+        window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (k in keys) keys[k] = false; if (e
+                .key === 'Shift') keys.shift = false; });
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            if (e.button === 2) { rightMouseDown = true;
+                controls.enabled = false;
+                prevMouse.x = e.clientX;
+                prevMouse.y = e.clientY;
+                const dir = new THREE.Vector3();
+                camera.getWorldDirection(dir);
+                flyYaw = Math.atan2(dir.x, dir.z);
+                flyPitch = Math.asin(dir.y);
+                renderer.domElement.style.cursor = 'move'; }
+        });
+        window.addEventListener('pointerup', (e) => {
+            if (e.button === 2) { rightMouseDown = false;
+                controls.enabled = true;
+                controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()));
+                controls.update();
+                renderer.domElement.style.cursor = ''; }
+        });
+
+        function updateFlyMode(delta) {
+            if (!rightMouseDown || isExporting) return;
+            const speed = MOVE_SPEED * delta * (keys.shift ? 3 : 1);
+            const forward = new THREE.Vector3();
+            camera.getWorldDirection(forward);
+            forward.y = 0;
+            forward.normalize();
+            const right = new THREE.Vector3();
+            right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+            const move = new THREE.Vector3();
+            if (keys.w) move.add(forward.clone().multiplyScalar(speed));
+            if (keys.s) move.add(forward.clone().multiplyScalar(-speed));
+            if (keys.d) move.add(right.clone().multiplyScalar(speed));
+            if (keys.a) move.add(right.clone().multiplyScalar(-speed));
+            if (keys.e) move.y += speed;
+            if (keys.q) move.y -= speed;
+            camera.position.add(move);
+            controls.target.add(move);
+        }
+        renderer.domElement.addEventListener('pointermove', (e) => {
+            if (!rightMouseDown) return;
+            const dx = e.clientX - prevMouse.x;
+            const dy = e.clientY - prevMouse.y;
+            prevMouse.x = e.clientX;
+            prevMouse.y = e.clientY;
+            const sensitivity = 0.003;
+            flyYaw -= dx * sensitivity;
+            flyPitch -= dy * sensitivity;
+            flyPitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, flyPitch));
+            const dir = new THREE.Vector3(Math.sin(flyYaw) * Math.cos(flyPitch), Math.sin(flyPitch), Math.cos(flyYaw) * Math
+                .cos(flyPitch));
+            const camPos = camera.position.clone();
+            const lookTarget = camPos.clone().add(dir);
+            controls.target.copy(lookTarget);
+            camera.lookAt(lookTarget);
+        });
+        renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        function updateWASDMove(delta) { updateFlyMode(delta); }
+
+        let isSolidBg = false;
+
+        function setSolidBg(color) { isSolidBg = true;
+            scene.background = new THREE.Color(color);
+            scene.fog = null;
+            ground.visible = false;
+            grid.visible = false;
+            bgColorInput.value = color;
+            btnBgScene.textContent = '场景';
+            btnBgScene.classList.remove('active'); }
+
+        function setSceneBg() { isSolidBg = false;
+            scene.background = new THREE.Color(0x1a1a2e);
+            scene.fog = new THREE.Fog(0x1a1a2e, 5, 60);
+            ground.visible = true;
+            grid.visible = true;
+            btnBgScene.textContent = '纯色';
+            btnBgScene.classList.add('active'); }
+        bgColorInput.addEventListener('input', () => { setSolidBg(bgColorInput.value); });
+        btnBgScene.addEventListener('click', () => { if (isSolidBg) setSceneBg();
+            else setSolidBg(bgColorInput.value); });
+
+        btnExport.addEventListener('click', exportSpriteSheet);
+        let pendingDownloadDataUrl = null;
+        let pendingDownloadName = null;
+        btnPreviewSave.addEventListener('click', () => {
+            if (pendingDownloadDataUrl) { const link = document.createElement('a');
+                link.download = pendingDownloadName;
+                link.href = pendingDownloadDataUrl;
+                link.click(); }
+            previewOverlay.classList.remove('show');
+            pendingDownloadDataUrl = null;
+        });
+        btnPreviewCancel.addEventListener('click', () => { previewOverlay.classList.remove('show');
+            pendingDownloadDataUrl = null; });
+
+        async function exportSpriteSheet() {
+            if (!currentAction || !mixer || !modelRoot) { alert('请先加载一个有动画的模型'); return; }
+            const clip = currentAction.getClip();
+            const duration = clip.duration;
+            if (duration <= 0) { alert('动画时长为 0，无法导出'); return; }
+            const cols = 4,
+                rows = 4;
+            const totalFrames = cols * rows;
+            const cellSize = 512;
+            const expRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+            expRenderer.setPixelRatio(1);
+            expRenderer.setSize(cellSize, cellSize);
+            expRenderer.shadowMap.enabled = renderer.shadowMap.enabled;
+            expRenderer.toneMapping = renderer.toneMapping;
+            expRenderer.toneMappingExposure = renderer.toneMappingExposure;
+            const expCamera = new THREE.PerspectiveCamera(50, 1, 0.01, 100);
+            expCamera.position.copy(camera.position);
+            expCamera.quaternion.copy(camera.quaternion);
+            isExporting = true;
+            const wasPlaying = isPlaying;
+            const origTime = mixer.time;
+            mixer.stopAllAction();
+            const expAction = mixer.clipAction(clip);
+            expAction.reset();
+            expAction.setEffectiveWeight(1);
+            expAction.setLoop(THREE.LoopOnce);
+            expAction.clampWhenFinished = false;
+            expAction.play();
+            mixer.setTime(0);
+            mixer.update(0.001);
+            const baseName = (modelSelect.value || 'animation').replace(/\.(glb|gltf)$/i, '').replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g,
+                '_');
+            infoText.textContent = `拼合序列帧... 0/${totalFrames}`;
+            infoText.style.color = '#ddd';
+            const canvas = document.createElement('canvas');
+            canvas.width = cellSize * cols;
+            canvas.height = cellSize * rows;
+            const ctx = canvas.getContext('2d');
+            const stepSize = duration / totalFrames;
+            for (let i = 0; i < totalFrames; i++) {
+                if (i > 0) mixer.update(stepSize);
+                expRenderer.render(scene, expCamera);
+                const col = i % cols;
+                const row = Math.floor(i / cols);
+                ctx.drawImage(expRenderer.domElement, col * cellSize, row * cellSize, cellSize, cellSize);
+                if (i % 4 === 0) { infoText.textContent = `拼合序列帧... ${i + 1}/${totalFrames}`;
+                    await new Promise(r => setTimeout(r, 0)); }
+            }
+            expAction.stop();
+            expRenderer.dispose();
+            const dataUrl = canvas.toDataURL('image/png');
+            previewImg.src = dataUrl;
+            previewInfo.textContent =
+                `${baseName}_4x4.png — ${canvas.width}×${canvas.height} — ${duration.toFixed(1)}秒动画 → 16帧`;
+            previewOverlay.classList.add('show');
+            pendingDownloadDataUrl = dataUrl;
+            pendingDownloadName = `${baseName}_4x4.png`;
+            isExporting = false;
+            mixer.stopAllAction();
+            const restoreAction = mixer.clipAction(clip);
+            restoreAction.reset();
+            restoreAction.setLoop(THREE.LoopRepeat);
+            restoreAction.play();
+            restoreAction.timeScale = playbackSpeed;
+            mixer.setTime(origTime);
+            mixer.update(0.001);
+            currentAction = restoreAction;
+            if (wasPlaying) playAnim();
+            else { currentAction.paused = true;
+                isPlaying = false;
+                updatePlayButton(); }
+            infoText.textContent = `预览中... 点击"下载保存"或按 Esc 取消`;
+            infoText.style.color = '#ddd';
+            const onEsc = (e) => { if (e.key === 'Escape') { previewOverlay.classList.remove('show');
+                    document.removeEventListener('keydown', onEsc);
+                    infoText.textContent = ''; } };
+            document.addEventListener('keydown', onEsc);
+        }
+
+        dropZone.addEventListener('click', () => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.glb,.gltf';
+            input.multiple = false;
+            input.onchange = (e) => { const file = e.target.files[0]; if (file) loadDroppedFile(file); };
+            input.click();
+        });
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => { dropZone.classList.remove('dragover'); });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && (file.name.endsWith('.glb') || file.name.endsWith('.gltf'))) loadDroppedFile(file);
+        });
+        window.addEventListener('dragover', (e) => { e.preventDefault();
+            dropZone.classList.add('dragover'); });
+        window.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.target === dropZone || dropZone.contains(e.target)) return;
+            const file = e.dataTransfer.files[0];
+            if (file && (file.name.endsWith('.glb') || file.name.endsWith('.gltf'))) loadDroppedFile(file);
+        });
+
+        function loadDroppedFile(file) {
+            const name = file.name;
+            if (!MODEL_FILES.includes(name)) { MODEL_FILES.push(name);
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name + ' (拖入)';
+                modelSelect.appendChild(opt); }
+            modelSelect.value = name;
+            const url = URL.createObjectURL(file);
+            loadModel(url);
+        }
+
+        function addBoneJointSpheres(bones, color = 0x44ddff, size = 0.08) {
+            removeBoneJoints();
+            boneJointsGroup = new THREE.Group();
+            boneJointsGroup.name = 'bone-joints';
+            const geo = new THREE.SphereGeometry(size, 8, 8);
+            const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 });
+            for (const bone of bones) { const worldPos = new THREE.Vector3();
+                bone.getWorldPosition(worldPos);
+                const sphere = new THREE.Mesh(geo, mat);
+                sphere.position.copy(worldPos);
+                boneJointsGroup.add(sphere); }
+            scene.add(boneJointsGroup);
+        }
+
+        function removeBoneJoints() {
+            if (boneJointsGroup) { scene.remove(boneJointsGroup);
+                boneJointsGroup.traverse(child => { if (child.isMesh) { child.geometry?.dispose();
+                        child.material?.dispose(); } });
+                boneJointsGroup = null; }
+        }
+
+        function updateBoneJointSpheres() {
+            if (!boneJointsGroup || !rigBones.length) return;
+            const spheres = boneJointsGroup.children;
+            for (let i = 0; i < Math.min(spheres.length, rigBones.length); i++) { const worldPos = new THREE.Vector3();
+                rigBones[i].getWorldPosition(worldPos);
+                spheres[i].position.copy(worldPos); }
+        }
+
+        function removeSkeleton() {
+            if (skeletonHelper) { scene.remove(skeletonHelper);
+                skeletonHelper = null; }
+            if (boneMarker) { scene.remove(boneMarker);
+                boneMarker = null; }
+            removeBoneJoints();
+            selectedBone = null;
+            skeletonVisible = false;
+            btnShowSkeleton.classList.remove('active');
+            btnShowSkeleton.textContent = '显示骨骼';
+            bonePanel.classList.remove('visible');
+        }
+
+        function attachSkeleton() {
+            removeSkeleton();
+            clearRig();
+            if (!modelRoot) return;
+            let skinnedMesh = null;
+            modelRoot.traverse((child) => { if (child.isSkinnedMesh && !skinnedMesh) skinnedMesh = child; });
+            if (!skinnedMesh || !skinnedMesh.skeleton) { showNotification('模型无骨骼', 'warn', 2500);
+                skeletonVisible = false; return; }
+            skeletonHelper = new THREE.SkeletonHelper(skinnedMesh);
+            skeletonHelper.traverse(child => { if (child.isLineSegments) { child.material.color.setHex(0x44ddff);
+                    child.material.depthTest = false; } });
+            skeletonHelper.visible = true;
+            scene.add(skeletonHelper);
+            skeletonVisible = true;
+            btnShowSkeleton.classList.add('active');
+            btnShowSkeleton.textContent = '隐藏骨骼';
+            addBoneJointSpheres(skinnedMesh.skeleton.bones);
+            buildBoneTree(skinnedMesh.skeleton.bones);
+            bonePanel.classList.add('visible');
+        }
+
+        function buildBoneTree(bones) {
+            boneTreeContainer.innerHTML = '';
+            const rootBones = bones.filter(b => !b.parent || !b.parent.isBone);
+            if (rootBones.length === 0 && bones.length > 0) renderBoneTreeItem(bones[0], bones, 0, null);
+            else rootBones.forEach(b => renderBoneTreeItem(b, bones, 0, null));
+        }
+
+        function renderBoneTreeItem(bone, allBones, depth, parentEl) {
+            const container = parentEl || boneTreeContainer;
+            const item = document.createElement('div');
+            item.className = 'bone-tree-item';
+            item.dataset.boneName = bone.name;
+            const indent = document.createElement('span');
+            indent.className = 'bone-depth';
+            indent.style.width = (depth * 16) + 'px';
+            item.appendChild(indent);
+            const children = allBones.filter(b => b.parent === bone);
+            const toggle = document.createElement('span');
+            toggle.className = 'bone-toggle';
+            if (children.length > 0) { toggle.textContent = '▶';
+                toggle.addEventListener('click', (e) => { e.stopPropagation();
+                    const childContainer = item.nextElementSibling; if (childContainer && childContainer.classList
+                        .contains('bone-children')) { childContainer.style.display = childContainer.style
+                            .display === 'none' ? 'block' : 'none';
+                        toggle.textContent = childContainer.style.display === 'none' ? '▶' : '▼'; } }); } else toggle
+                .textContent = '';
+            item.appendChild(toggle);
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'bone-name';
+            nameSpan.textContent = bone.name || '(未命名)';
+            item.appendChild(nameSpan);
+            item.addEventListener('click', () => selectBone(bone, item));
+            container.appendChild(item);
+            if (children.length > 0) { const childContainer = document.createElement('div');
+                childContainer.className = 'bone-children';
+                container.appendChild(childContainer);
+                children.forEach(child => renderBoneTreeItem(child, allBones, depth + 1, childContainer)); }
+        }
+
+        function selectBone(bone, itemEl) {
+            document.querySelectorAll('.bone-tree-item.selected').forEach(el => el.classList.remove('selected'));
+            if (itemEl) itemEl.classList.add('selected');
+            selectedBone = bone;
+            if (boneMarker) { scene.remove(boneMarker);
+                boneMarker = null; }
+            const worldPos = new THREE.Vector3();
+            bone.getWorldPosition(worldPos);
+            const sphereGeo = new THREE.SphereGeometry(0.06, 12, 12);
+            const sphereMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+            boneMarker = new THREE.Mesh(sphereGeo, sphereMat);
+            boneMarker.position.copy(worldPos);
+            scene.add(boneMarker);
+            const localPos = bone.position;
+            boneInfo.innerHTML =
+                `<div class="info-row"><b>${bone.name}</b></div><div class="info-row">世界: (${worldPos.x.toFixed(3)}, ${worldPos.y.toFixed(3)}, ${worldPos.z.toFixed(3)})</div><div class="info-row">局部: (${localPos.x.toFixed(3)}, ${localPos.y.toFixed(3)}, ${localPos.z.toFixed(3)})</div><div class="info-row">子骨骼: ${bone.children.filter(c=>c.isBone).length}</div>`;
+        }
+
+        btnShowSkeleton.addEventListener('click', () => { if (!modelRoot) { showNotification('请先加载模型', 'warn'); return; } if (
+                skeletonVisible) removeSkeleton();
+            else attachSkeleton(); });
+        bonePanelClose.addEventListener('click', () => { removeSkeleton();
+            clearRig(); });
+
+        btnImportAnim.addEventListener('click', () => {
+            if (!modelRoot || !mixer) { showNotification('请先加载模型', 'warn'); return; }
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.glb,.gltf';
+            input.onchange = async (e) => { const file = e.target.files[0]; if (!file) return;
+                await importAnimationsFromFile(file); };
+            input.click();
+        });
+
+        async function importAnimationsFromFile(file) {
+            const url = URL.createObjectURL(file);
+            try {
+                const gltf = await new Promise((resolve, reject) => { loader.load(url, resolve, undefined, reject); });
+                if (!gltf.animations || gltf.animations.length === 0) { showNotification('文件中没有动画', 'warn');
+                    URL.revokeObjectURL(url); return; }
+                const importedClips = gltf.animations;
+                if (modelRoot) { const modelBones = [];
+                    modelRoot.traverse((child) => { if (child.isBone) modelBones.push(child.name); }); if (modelBones
+                        .length > 0 && importedClips.length > 0) { const clipBoneTracks = new Set();
+                        importedClips[0].tracks.forEach(t => { const parts = t.name.split('.');
+                            clipBoneTracks.add(parts[0]); }); let matchCount = 0;
+                        clipBoneTracks.forEach(boneName => { if (modelBones.includes(boneName)) matchCount++; }); if (
+                            clipBoneTracks.size > 0 && matchCount < clipBoneTracks.size * 0.3)
+                            showNotification('骨骼名称匹配度低，动画可能无法正确播放', 'warn', 4000); } }
+                let added = 0;
+                for (const clip of importedClips) { const filteredClip = filterClipForModel(clip.clone()); if (filteredClip
+                        .tracks.length === 0) continue;
+                    let newName = filteredClip.name || 'unnamed'; if (animations.some(a => a.name === newName)) newName =
+                        file.name.replace(/\.(glb|gltf)$/i, '') + '_' + newName;
+                    const newClip = filteredClip;
+                    newClip.name = newName;
+                    animations.push(newClip);
+                    added++; }
+                if (!mixer) mixer = new THREE.AnimationMixer(modelRoot);
+                updateAnimList();
+                if (added > 0) { switchAnimation(animations.length - added);
+                    showNotification(`成功导入 ${added} 个动画`); }
+            } catch (err) { console.error('导入动画失败:', err);
+                showNotification('导入动画失败: ' + err.message, 'error'); }
+            URL.revokeObjectURL(url);
+        }
+
+        function filterClipForModel(clip) {
+            if (!modelRoot) return clip;
+            const boneNames = new Set();
+            modelRoot.traverse((child) => { if (child.isBone) boneNames.add(child.name); });
+            if (boneNames.size === 0) return clip;
+            const filteredTracks = clip.tracks.filter(track => { const parts = track.name.split('.'); const boneName =
+                    parts[0]; return boneNames.has(boneName); });
+            clip.tracks.forEach(track => { const parts = track.name.split('.'); const boneName = parts[0]; if (!boneNames
+                    .has(boneName) && track.name.includes('morph')) filteredTracks.push(track); });
+            clip.tracks = filteredTracks;
+            return clip;
+        }
+
+        const ANIMATION_LIB_PATH = encodeURI('新建文件夹/mesh2motion-app-main/static/animations/');
+        const ANIMATION_LIBRARY = [
+            { id: 'human-base', label: 'Human', icon: '🧑', file: 'human-base-animations.glb' }, { id: 'human-addon',
+                label: 'Human (Addon)', icon: '🧑', file: 'human-addon-animations.glb' }, { id: 'fox', label: 'Fox',
+                icon: '🦊', file: 'fox-animations.glb' }, { id: 'bird', label: 'Bird', icon: '🐦',
+            file: 'bird-animations.glb' }, { id: 'dragon', label: 'Dragon', icon: '🐉', file: 'dragon-animations.glb' },
+            { id: 'kaiju', label: 'Kaiju', icon: '🦖', file: 'kaiju-animations.glb' }, { id: 'spider', label: 'Spider',
+                icon: '🕷', file: 'spider-animations.glb' }, { id: 'snake', label: 'Snake', icon: '🐍',
+                file: 'snake-animations.glb' }, { id: 'shark', label: 'Fish/Shark', icon: '🦈',
+                file: 'shark-animations.glb' },
+        ];
+        const animCache = new Map();
+
+        function buildLibrarySidebar() {
+            libBody.innerHTML = '';
+            for (const cat of ANIMATION_LIBRARY) { const category = document.createElement('div');
+                category.className = 'lib-category';
+                category.dataset.catId = cat.id;
+                const header = document.createElement('div');
+                header.className = 'lib-category-header';
+                header.innerHTML =
+                    `<span class="arrow">▶</span><span class="icon">${cat.icon}</span><span class="cat-label">${cat.label}</span><span class="load-status" id="lib-status-${cat.id}"></span>`;
+                const animList = document.createElement('div');
+                animList.className = 'anim-list';
+                animList.id = `lib-anim-list-${cat.id}`;
+                let expanded = false;
+                header.addEventListener('click', async () => { expanded = !expanded;
+                    header.querySelector('.arrow').classList.toggle('open', expanded);
+                    animList.classList.toggle('open', expanded); if (expanded && !animCache.has(cat.id))
+                        await loadCategoryAnimations(cat); });
+                category.appendChild(header);
+                category.appendChild(animList);
+                libBody.appendChild(category); }
+        }
+
+        async function loadCategoryAnimations(cat) {
+            const statusEl = document.getElementById(`lib-status-${cat.id}`);
+            const animList = document.getElementById(`lib-anim-list-${cat.id}`);
+            statusEl.textContent = '加载中...';
+            try {
+                const url = ANIMATION_LIB_PATH + cat.file;
+                const gltf = await new Promise((resolve, reject) => { loader.load(url, resolve, undefined, (err) => {
+                        reject(new Error('加载失败: ' + (err?.target?.status || err?.message || '未知错误'))); }); });
+                const clips = gltf.animations || [];
+                animCache.set(cat.id, { clips, loaded: true });
+                statusEl.textContent = `${clips.length} 个动画`;
+                animList.innerHTML = '';
+                if (clips.length === 0) { animList.innerHTML =
+                        '<div style="color:#888;font-size:12px;padding:8px;">没有动画</div>'; return; }
+                for (const clip of clips) { const item = document.createElement('div');
+                    item.className = 'lib-anim-item';
+                    item.innerHTML =
+                        `<span class="anim-name">${clip.name||'unnamed'} (${clip.duration.toFixed(1)}s)</span><button class="btn-play-anim" data-clip-name="${clip.name}" data-cat-id="${cat.id}">Play</button>`;
+                    animList.appendChild(item); }
+                animList.querySelectorAll('.btn-play-anim').forEach(btn => { btn.addEventListener('click', (e) => { e
+                        .stopPropagation();
+                        const clipName = btn.dataset.clipName;
+                        const catId = btn.dataset.catId;
+                        playLibraryAnimation(catId, clipName); }); });
+            } catch (err) { console.error('加载动画库失败:', cat.id, err);
+                statusEl.textContent = '加载失败';
+                animList.innerHTML = `<div class="lib-error">${err.message}</div>`; }
+        }
+
+        function playLibraryAnimation(catId, clipName) {
+            if (!modelRoot) { showNotification('请先加载模型', 'warn'); return; }
+            const cache = animCache.get(catId);
+            if (!cache) return;
+            const clip = cache.clips.find(c => c.name === clipName);
+            if (!clip) return;
+            if (!mixer) mixer = new THREE.AnimationMixer(modelRoot);
+            const newClip = filterClipForModel(clip.clone());
+            if (newClip.tracks.length === 0) { showNotification('动画轨道与模型骨骼不匹配', 'warn', 3000); return; }
+            let finalName = newClip.name || 'lib_anim';
+            if (animations.some(a => a.name === finalName)) finalName = catId + '_' + finalName;
+            newClip.name = finalName;
+            animations.push(newClip);
+            updateAnimList();
+            switchAnimation(animations.length - 1);
+            showNotification(`播放: ${newClip.name}`);
+        }
+        btnAnimLibrary.addEventListener('click', () => { animLibrarySidebar.classList.toggle('open'); });
+        libClose.addEventListener('click', () => { animLibrarySidebar.classList.remove('open'); });
+
+        const RIG_PATH = encodeURI('新建文件夹/mesh2motion-app-main/static/rigs/');
+        const RIG_FILES = { human: 'rig-human.glb', fox: 'rig-fox.glb', bird: 'rig-bird.glb', dragon: 'rig-dragon.glb',
+            kaiju: 'rig-kaiju.glb', spider: 'rig-spider.glb', snake: 'rig-snake.glb', shark: 'rig-shark.glb' };
+
+        rigSelect.addEventListener('change', async () => { const rigType = rigSelect.value; if (!rigType) { clearRig();
+                return; }
+            await loadRig(rigType); });
+
+        async function loadRig(rigType) {
+            clearRig();
+            removeSkeleton();
+            const filename = RIG_FILES[rigType];
+            if (!filename) return;
+            infoText.textContent = `加载骨骼: ${rigType}...`;
+            try {
+                const url = RIG_PATH + filename;
+                const gltf = await new Promise((resolve, reject) => { loader.load(url, resolve, undefined, (err) => {
+                        reject(new Error('骨骼加载失败: ' + (err?.target?.status || err?.message ||
+                            '未知错误'))); }); });
+                rigScene = gltf.scene;
+                scene.add(rigScene);
+                rigScene.traverse((child) => { if (child.isMesh) child.visible = false; });
+                rigBones = [];
+                rigBoneNames = [];
+                rigScene.traverse((child) => { if (child.isBone) { rigBones.push(child);
+                        rigBoneNames.push(child.name); } });
+                infoText.textContent = `骨骼: ${rigType} (${rigBones.length} 根骨骼)`;
+                if (rigBones.length > 0) {
+                    let meshForSkeleton = null;
+                    rigScene.traverse((child) => { if (child.isSkinnedMesh && !meshForSkeleton) meshForSkeleton =
+                        child; });
+                    if (!meshForSkeleton) rigScene.traverse((child) => { if (child.isMesh && !meshForSkeleton)
+                            meshForSkeleton = child; });
+                    if (meshForSkeleton) { if (skeletonHelper) scene.remove(skeletonHelper);
+                        skeletonHelper = new THREE.SkeletonHelper(meshForSkeleton);
+                        skeletonHelper.traverse(child => { if (child.isLineSegments) { child.material.color.setHex(
+                                    0x44ddff);
+                                child.material.depthTest = false; } });
+                        skeletonHelper.visible = true;
+                        scene.add(skeletonHelper); }
+                    buildRigBoneTree();
+                    bonePanel.classList.add('visible');
+                    boneInfo.innerHTML = `<div class="info-row">已加载 ${rigType} 骨骼 (${rigBones.length} 根)</div>`;
+                }
+                if (modelRoot) rigScene.position.copy(modelRoot.position);
+                else rigScene.position.set(0, 0, 0);
+                globalRigScale = 1.0;
+                adjGlobalScale.value = 1;
+                valGlobalScale.textContent = '1.00';
+                if (modelRoot && rigBones.length > 0) { const scale = fitRigToModel();
+                    globalRigScale = scale;
+                    adjGlobalScale.value = scale;
+                    valGlobalScale.textContent = scale.toFixed(2);
+                    infoText.textContent = `骨骼: ${rigType} (${rigBones.length} 根) — 已适配模型 ${scale.toFixed(2)}x`; }
+                addBoneJointSpheres(rigBones);
+                isRigMode = true;
+                document.getElementById('bone-adjust').style.display = 'block';
+            } catch (err) { console.error('加载骨骼失败:', err);
+                infoText.textContent = '骨骼加载失败';
+                showNotification(err.message, 'error', 3000); }
+        }
+
+        function fitRigToModel() {
+            if (!modelRoot || !rigScene || rigBones.length === 0) return 1;
+            const modelBox = new THREE.Box3().setFromObject(modelRoot);
+            const modelSize = modelBox.getSize(new THREE.Vector3());
+            const modelMax = Math.max(modelSize.x, modelSize.y, modelSize.z, 0.01);
+            const modelCenter = modelBox.getCenter(new THREE.Vector3());
+            const rigBox = new THREE.Box3();
+            rigBones.forEach(b => rigBox.expandByPoint(b.getWorldPosition(new THREE.Vector3())));
+            const rigSize = rigBox.getSize(new THREE.Vector3());
+            const rigMax = Math.max(rigSize.x, rigSize.y, rigSize.z, 0.01);
+            const rigCenter = rigBox.getCenter(new THREE.Vector3());
+            const targetScale = modelMax / rigMax;
+            const toCenter = rigCenter.clone().sub(rigScene.position);
+            rigScene.position.add(toCenter);
+            rigScene.scale.multiplyScalar(targetScale);
+            rigScene.position.sub(toCenter.clone().multiplyScalar(targetScale));
+            const newRigCenter = new THREE.Vector3();
+            rigBones.forEach(b => newRigCenter.add(b.getWorldPosition(new THREE.Vector3())));
+            newRigCenter.divideScalar(rigBones.length);
+            rigScene.position.add(modelCenter.clone().sub(newRigCenter));
+            if (skeletonHelper) skeletonHelper.update();
+            updateBoneJointSpheres();
+            return targetScale;
+        }
+
+        adjGlobalScale.addEventListener('input', () => {
+            if (!rigScene) return;
+            const newScale = parseFloat(adjGlobalScale.value);
+            const ratio = newScale / globalRigScale;
+            rigScene.scale.multiplyScalar(ratio);
+            globalRigScale = newScale;
+            valGlobalScale.textContent = newScale.toFixed(2);
+            if (skeletonHelper) skeletonHelper.update();
+            updateBoneJointSpheres();
+            bonesManuallyAdjusted = true;
+            if (isPlaying && currentAction) pauseAnim();
+            if (selectedBone) updateBoneInfoDisplay(selectedBone);
+        });
+
+        btnFitModel.addEventListener('click', () => {
+            if (!rigScene || !modelRoot) { showNotification('需要同时加载模型和骨骼', 'warn'); return; }
+            const newScale = fitRigToModel();
+            globalRigScale = newScale;
+            adjGlobalScale.value = newScale;
+            valGlobalScale.textContent = newScale.toFixed(2);
+            if (skeletonHelper) skeletonHelper.update();
+            updateBoneJointSpheres();
+            showNotification(`已适配模型，缩放 ${newScale.toFixed(2)}x`);
+        });
+
+        function clearRig() {
+            if (rigScene) { scene.remove(rigScene);
+                disposeModel(rigScene);
+                rigScene = null; }
+            rigBones = [];
+            rigBoneNames = [];
+            isRigMode = false;
+            bonesManuallyAdjusted = false;
+            activeSkeleton = null;
+            globalRigScale = 1.0;
+            adjGlobalScale.value = 1;
+            valGlobalScale.textContent = '1.00';
+            if (skeletonHelper && skeletonHelper.parent) { scene.remove(skeletonHelper);
+                skeletonHelper = null; }
+            selectedBone = null;
+            removeBoneJoints();
+            if (transformControls.object) transformControls.detach();
+            bonePanel.classList.remove('visible');
+            boneTreeContainer.innerHTML = '';
+            boneInfo.innerHTML = '点击骨骼节点查看信息';
+            document.getElementById('bone-adjust').style.display = 'none';
+            document.getElementById('bone-panel-title').textContent = '骨骼';
+        }
+
+        function buildRigBoneTree() {
+            boneTreeContainer.innerHTML = '';
+            document.getElementById('bone-panel-title').textContent = '骨骼 (可拖动)';
+            document.getElementById('bone-adjust').style.display = 'block';
+            const rootBones = rigBones.filter(b => !b.parent || !b.parent.isBone);
+            if (rootBones.length === 0 && rigBones.length > 0) renderRigBoneItem(rigBones[0], 0, boneTreeContainer);
+            else rootBones.forEach(b => renderRigBoneItem(b, 0, boneTreeContainer));
+        }
+
+        function renderRigBoneItem(bone, depth, container) {
+            const item = document.createElement('div');
+            item.className = 'bone-tree-item';
+            item.dataset.boneName = bone.name;
+            const indent = document.createElement('span');
+            indent.className = 'bone-depth';
+            indent.style.width = (depth * 16) + 'px';
+            item.appendChild(indent);
+            const children = bone.children.filter(c => c.isBone);
+            const toggle = document.createElement('span');
+            toggle.className = 'bone-toggle';
+            if (children.length > 0) { toggle.textContent = '▼';
+                toggle.addEventListener('click', (e) => { e.stopPropagation();
+                    const childContainer = item.nextElementSibling; if (childContainer && childContainer.classList
+                        .contains('bone-children')) { childContainer.style.display = childContainer.style
+                            .display === 'none' ? 'block' : 'none';
+                        toggle.textContent = childContainer.style.display === 'none' ? '▶' : '▼'; } }); } else toggle
+                .textContent = '';
+            item.appendChild(toggle);
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'bone-name';
+            nameSpan.textContent = bone.name || '(未命名)';
+            item.appendChild(nameSpan);
+            item.addEventListener('click', () => { selectRigBone(bone, item); });
+            container.appendChild(item);
+            if (children.length > 0) { const childContainer = document.createElement('div');
+                childContainer.className = 'bone-children';
+                container.appendChild(childContainer);
+                children.forEach(child => renderRigBoneItem(child, depth + 1, childContainer)); }
+        }
+
+        function selectRigBone(bone, itemEl) {
+            document.querySelectorAll('.bone-tree-item.selected').forEach(el => el.classList.remove('selected'));
+            if (itemEl) itemEl.classList.add('selected');
+            selectedBone = bone;
+            bonesManuallyAdjusted = true;
+            if (transformControls.object) transformControls.detach();
+            transformControls.attach(bone);
+            transformControls.setSize(0.5);
+            updateBoneInfoDisplay(bone);
+            loadSlidersFromBone(bone);
+        }
+
+        function updateBoneInfoDisplay(bone) {
+            const worldPos = new THREE.Vector3();
+            bone.getWorldPosition(worldPos);
+            boneInfo.innerHTML =
+                `<div class="info-row"><b>${bone.name}</b></div><div class="info-row">世界: (${worldPos.x.toFixed(3)}, ${worldPos.y.toFixed(3)}, ${worldPos.z.toFixed(3)})</div><div class="info-row">缩放: (${bone.scale.x.toFixed(2)}, ${bone.scale.y.toFixed(2)}, ${bone.scale.z.toFixed(2)})</div>`;
+        }
+
+        const boneSliders = {};
+        (function initBoneSliders() {
+            function boneChanged() {
+                if (!selectedBone) return;
+                bonesManuallyAdjusted = true;
+                if (activeSkeleton) activeSkeleton.update();
+                if (isPlaying && currentAction) pauseAnim();
+                updateBoneInfoDisplay(selectedBone);
+                updateBoneJointSpheres();
+            }
+            for (const axis of ['x', 'y', 'z']) {
+                const slider = document.getElementById('adj-pos-' + axis);
+                const valEl = document.getElementById('val-pos-' + axis);
+                slider.addEventListener('input', () => { if (!selectedBone) return;
+                    selectedBone.position[axis] = parseFloat(slider.value);
+                    valEl.textContent = parseFloat(slider.value).toFixed(2);
+                    boneChanged(); });
+                boneSliders['pos_' + axis] = slider;
+            }
+            for (const axis of ['x', 'y', 'z']) {
+                const slider = document.getElementById('adj-rot-' + axis);
+                const valEl = document.getElementById('val-rot-' + axis);
+                slider.addEventListener('input', () => { if (!selectedBone) return;
+                    selectedBone.rotation[axis] = THREE.MathUtils.degToRad(parseFloat(slider.value));
+                    valEl.textContent = parseFloat(slider.value).toFixed(1) + '°';
+                    boneChanged(); });
+                boneSliders['rot_' + axis] = slider;
+            }
+            for (const axis of ['x', 'y', 'z']) {
+                const slider = document.getElementById('adj-scl-' + axis);
+                const valEl = document.getElementById('val-scl-' + axis);
+                slider.addEventListener('input', () => { if (!selectedBone) return;
+                    selectedBone.scale[axis] = parseFloat(slider.value);
+                    valEl.textContent = parseFloat(slider.value).toFixed(2);
+                    const allSlider = document.getElementById('adj-scl-all');
+                    const allVal = document.getElementById('val-scl-all');
+                    allSlider.value = selectedBone.scale[axis];
+                    allVal.textContent = selectedBone.scale[axis].toFixed(2);
+                    boneChanged(); });
+                boneSliders['scl_' + axis] = slider;
+            }
+            const sclAllSlider = document.getElementById('adj-scl-all');
+            const sclAllVal = document.getElementById('val-scl-all');
+            sclAllSlider.addEventListener('input', () => { if (!selectedBone) return;
+                const v = parseFloat(sclAllSlider.value);
+                selectedBone.scale.set(v, v, v);
+                for (const axis of ['x', 'y', 'z']) { document.getElementById('adj-scl-' + axis).value = v;
+                    document.getElementById('val-scl-' + axis).textContent = v.toFixed(2); }
+                sclAllVal.textContent = v.toFixed(2);
+                boneChanged(); });
+            document.getElementById('btn-reset-bone').addEventListener('click', () => { if (!selectedBone) return;
+                selectedBone.position.set(0, 0, 0);
+                selectedBone.rotation.set(0, 0, 0);
+                selectedBone.scale.set(1, 1, 1);
+                boneChanged();
+                loadSlidersFromBone(selectedBone); });
+        })();
+
+        function loadSlidersFromBone(bone) {
+            const adjustDiv = document.getElementById('bone-adjust');
+            adjustDiv.style.display = 'block';
+            for (const axis of ['x', 'y', 'z']) { const pv = bone.position[axis];
+                const ps = document.getElementById('adj-pos-' + axis);
+                const pRange = Math.max(2, Math.abs(pv) * 3);
+                ps.min = -pRange;
+                ps.max = pRange;
+                ps.value = pv;
+                document.getElementById('val-pos-' + axis).textContent = pv.toFixed(2); }
+            for (const axis of ['x', 'y', 'z']) { const rv = THREE.MathUtils.radToDeg(bone.rotation[axis]);
+                const rs = document.getElementById('adj-rot-' + axis);
+                rs.value = rv;
+                document.getElementById('val-rot-' + axis).textContent = rv.toFixed(1) + '°'; }
+            const avgScale = (bone.scale.x + bone.scale.y + bone.scale.z) / 3;
+            for (const axis of ['x', 'y', 'z']) { const sv = bone.scale[axis];
+                const ss = document.getElementById('adj-scl-' + axis);
+                const sMax = Math.max(5, sv * 3);
+                ss.min = 0.05;
+                ss.max = sMax;
+                ss.value = sv;
+                document.getElementById('val-scl-' + axis).textContent = sv.toFixed(2); }
+            document.getElementById('adj-scl-all').value = avgScale;
+            document.getElementById('val-scl-all').textContent = avgScale.toFixed(2);
+        }
+
+        const modeContainer = document.createElement('div');
+        modeContainer.style.cssText = 'display:flex;gap:4px;padding:6px 12px;border-top:1px solid rgba(255,255,255,0.08);';
+        modeContainer.innerHTML =
+            '<button class="btn small" data-mode="translate" style="flex:1;">移动</button><button class="btn small" data-mode="rotate" style="flex:1;">旋转</button><button class="btn small" data-mode="scale" style="flex:1;">缩放</button>';
+        bonePanel.insertBefore(modeContainer, boneInfo);
+        modeContainer.querySelectorAll('button').forEach(btn => { btn.addEventListener('click', () => { const mode = btn
+                    .dataset.mode;
+                transformControls.setMode(mode);
+                transformControls.setSize(mode === 'scale' ? 0.6 : 0.5);
+                modeContainer.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active'); if (selectedBone) bonesManuallyAdjusted = true; }); });
+        modeContainer.querySelector('[data-mode="translate"]').classList.add('active');
+
+        const skinBtnContainer = document.createElement('div');
+        skinBtnContainer.style.cssText = 'padding:6px 12px;border-top:1px solid rgba(255,255,255,0.08);';
+        skinBtnContainer.innerHTML =
+            '<button class="btn primary small" id="btn-auto-skin" style="width:100%;">自动蒙皮</button>';
+        bonePanel.appendChild(skinBtnContainer);
+
+        document.getElementById('btn-auto-skin').addEventListener('click', () => { if (!modelRoot || !rigScene || rigBones
+                .length === 0) { showNotification('需要同时加载模型和骨骼', 'warn'); return; }
+            doAutoSkin(); });
+
+        function doAutoSkin() {
+            const meshes = [];
+            modelRoot.traverse((child) => { if (child.isMesh && !child.isSkinnedMesh) meshes.push(child); });
+            modelRoot.traverse((child) => { if (child.isSkinnedMesh && !meshes.includes(child)) meshes.push(child); });
+            if (meshes.length === 0) { showNotification('模型中没有 Mesh', 'warn'); return; }
+            const mesh = meshes[0];
+            let geometry;
+            if (mesh.isSkinnedMesh) geometry = mesh.geometry.clone();
+            else geometry = mesh.geometry.clone();
+            const positions = geometry.attributes.position;
+            if (!positions) { showNotification('Mesh 没有位置数据', 'warn'); return; }
+            const boneData = rigBones.map(bone => { const pos = new THREE.Vector3();
+                bone.getWorldPosition(pos);
+                const childBones = bone.children.filter(c => c.isBone);
+                const childPos = childBones.length > 0 ? new THREE.Vector3() : null; if (childPos) childBones[0]
+                    .getWorldPosition(childPos); return { pos, childPos, bone }; });
+            const box = new THREE.Box3().setFromObject(mesh);
+            const modelSize = new THREE.Vector3();
+            box.getSize(modelSize);
+            const modelRadius = Math.max(modelSize.x, modelSize.y, modelSize.z) * 0.5;
+            const numVertices = positions.count;
+            const numBones = rigBones.length;
+            const weights = new Float32Array(numVertices * 4);
+            const boneIndices = new Float32Array(numVertices * 4);
+            const vertexWorld = new THREE.Vector3();
+            const meshMatrix = mesh.matrixWorld;
+            for (let i = 0; i < numVertices; i++) { vertexWorld.fromBufferAttribute(positions, i);
+                vertexWorld.applyMatrix4(meshMatrix);
+                const distances = boneData.map((bd, idx) => { let dist = vertexWorld.distanceTo(bd.pos); if (bd
+                        .childPos) { const segStart = bd.pos;
+                        const segEnd = bd.childPos;
+                        const segDir = new THREE.Vector3().copy(segEnd).sub(segStart);
+                        const segLen = segDir.length(); if (segLen > 0.001) { segDir.normalize();
+                            const toVertex = new THREE.Vector3().copy(vertexWorld).sub(segStart);
+                            const t = Math.max(0, Math.min(1, toVertex.dot(segDir) / segLen));
+                            const closestPoint = new THREE.Vector3().copy(segStart).addScaledVector(
+                                segDir, t * segLen);
+                            dist = vertexWorld.distanceTo(closestPoint); } } return { idx, dist }; });
+                distances.sort((a, b) => a.dist - b.dist);
+                const influences = Math.min(4, numBones);
+                const sigma = modelRadius * 0.12;
+                const eps = sigma * 0.1;
+                let totalWeight = 0;
+                for (let j = 0; j < influences; j++) { const d = distances[j].dist;
+                    const w = 1.0 / (d * d + eps * eps);
+                    boneIndices[i * 4 + j] = distances[j].idx;
+                    weights[i * 4 + j] = w;
+                    totalWeight += w; } if (totalWeight > 1e-8) { for (let j = 0; j < influences; j++) weights[i * 4 +
+                        j] /= totalWeight; } else { boneIndices[i * 4] = 0;
+                    weights[i * 4] = 1; for (let j = 1; j < 4; j++) { boneIndices[i * 4 + j] = 0;
+                        weights[i * 4 + j] = 0; } }
+            }
+            geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(boneIndices, 4));
+            geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+            if (transformControls.object) transformControls.detach();
+            selectedBone = null;
+
+            function cloneBoneTree(rigBone) { const b = new THREE.Bone();
+                b.name = rigBone.name;
+                b.position.set(0,0,0);
+                b.quaternion.identity();
+                b.scale.set(1,1,1);
+                for (const child of rigBone.children) { if (child.isBone) b.add(
+                        cloneBoneTree(child)); } return b; }
+            const rootRigBones = rigBones.filter(b => !b.parent || !b.parent.isBone);
+            const boneRoots = rootRigBones.map(b => cloneBoneTree(b));
+            const clonedBones = [];
+            boneRoots.forEach(root => { root.traverse(child => { if (child.isBone) clonedBones.push(child); }); });
+
+            // ★ 放入 modelRoot，然后逐层匹配 rig 骨骼的世界变换
+            boneRoots.forEach(root => modelRoot.add(root));
+
+            function matchBoneWorld(rigBone, cloneBone) {
+                const rigWorld = new THREE.Matrix4();
+                rigBone.updateWorldMatrix(true, false);
+                rigWorld.copy(rigBone.matrixWorld);
+
+                cloneBone.parent.updateWorldMatrix(true, false);
+                const parentInv = new THREE.Matrix4().copy(cloneBone.parent.matrixWorld).invert();
+                const local = new THREE.Matrix4().copy(parentInv).multiply(rigWorld);
+                local.decompose(cloneBone.position, cloneBone.quaternion, cloneBone.scale);
+                cloneBone.updateWorldMatrix(true, false);
+
+                for (let i = 0; i < rigBone.children.length; i++) {
+                    if (rigBone.children[i].isBone && cloneBone.children[i] && cloneBone.children[i].isBone) {
+                        matchBoneWorld(rigBone.children[i], cloneBone.children[i]);
+                    }
+                }
+            }
+            for (let i = 0; i < rootRigBones.length; i++) {
+                matchBoneWorld(rootRigBones[i], boneRoots[i]);
+            }
+            modelRoot.updateMatrixWorld();
+
+            const boneInverses = clonedBones.map(b => { const inv = new THREE.Matrix4();
+                inv.copy(b.matrixWorld).invert(); return inv; });
+
+            const skeleton = new THREE.Skeleton(clonedBones, boneInverses);
+            skeleton.update();
+            const material = mesh.material.clone();
+            const skinnedMesh = new THREE.SkinnedMesh(geometry, material);
+            skinnedMesh.bind(skeleton);
+            skinnedMesh.normalizeSkinWeights();
+            const parent = mesh.parent;
+            if (parent) { parent.remove(mesh);
+                parent.add(skinnedMesh); }
+            skinnedMesh.castShadow = true;
+            skinnedMesh.receiveShadow = true;
+            if (rigScene) rigScene.visible = false;
+            rigBones = clonedBones;
+            rigBoneNames = clonedBones.map(b => b.name);
+            activeSkeleton = skeleton;
+            bonesManuallyAdjusted = false;
+            if (skeletonHelper) { scene.remove(skeletonHelper);
+                skeletonHelper = null; }
+            removeBoneJoints();
+            skeletonHelper = new THREE.SkeletonHelper(skinnedMesh);
+            skeletonHelper.traverse(child => { if (child.isLineSegments) { child.material.color.setHex(0x44ddff);
+                    child.material.depthTest = false; } });
+            skeletonHelper.visible = true;
+            scene.add(skeletonHelper);
+            skeletonVisible = true;
+            addBoneJointSpheres(clonedBones);
+            buildRigBoneTree();
+            bonePanel.classList.add('visible');
+            document.getElementById('bone-panel-title').textContent = '骨骼 (已蒙皮)';
+            document.getElementById('bone-adjust').style.display = 'block';
+            boneInfo.innerHTML = `<div class="info-row">蒙皮完成 (${clonedBones.length} 根骨骼)</div>`;
+            if (mixer) { mixer.stopAllAction();
+                mixer = null; }
+            mixer = new THREE.AnimationMixer(modelRoot);
+            if (currentAnimIndex >= 0 && currentAnimIndex < animations.length) switchAnimation(currentAnimIndex);
+            isRigMode = true;
+            btnShowSkeleton.classList.add('active');
+            btnShowSkeleton.textContent = '隐藏骨骼';
+            showNotification('自动蒙皮完成! 现在可以旋转/移动/缩放骨骼');
+        }
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = Math.min(clock.getDelta(), 0.1);
+            updateWASDMove(delta);
+            controls.update();
+            if (mixer && !isExporting) {
+                if (isPlaying) { mixer.update(delta * playbackSpeed);
+                    bonesManuallyAdjusted = false;
+                    updateBoneJointSpheres(); } else if (bonesManuallyAdjusted && activeSkeleton) { activeSkeleton
+                        .update();
+                    updateBoneJointSpheres(); } else { mixer.update(0);
+                    updateBoneJointSpheres(); }
+            }
+            if (currentAction && mixer) { const ratio = mixer.time / currentAction.getClip().duration;
+                progressFill.style.width = (ratio % 1 * 100) + '%'; }
+            renderer.render(scene, camera);
+            miniCamera.position.copy(camera.position);
+            miniCamera.quaternion.copy(camera.quaternion);
+            miniCamera.fov = camera.fov;
+            miniCamera.updateProjectionMatrix();
+            miniRenderer.render(scene, miniCamera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight); });
+
+        (async () => { await initModelSelect();
+            buildLibrarySidebar(); if (MODEL_FILES.length > 0) loadModel(MODEL_FILES[0]); })();
+        console.log('GLB 动画播放器已就绪 (蒙皮前可缩放骨骼增强版)');
+    </script>
+</body>
+</html>
