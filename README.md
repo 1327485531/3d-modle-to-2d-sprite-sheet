@@ -1,0 +1,2 @@
+mesh2motion 这个是免费网站绑定骨骼动画https://app.mesh2motion.org/create
+将混元3d用图片生成的t pose模型绑定骨骼动画 下载骨骼动画后用这个工具去转换成2d序列动画
